@@ -65,7 +65,9 @@ func NewHTTPError(code int, message, errorType string, details map[string]string
 	}
 }
 
-// General Errors
+// ============================================================================
+// 5xx Server Errors
+// ============================================================================
 
 // NewInternalServerError returns a 500 Internal Server Error for unexpected server-side faults.
 func NewInternalServerError(details string) HTTPError {
@@ -77,6 +79,111 @@ func NewInternalServerError(details string) HTTPError {
 		"Contact support if the problem persists.",
 	)
 }
+
+// NewBadGatewayError returns a 502 Bad Gateway error when the server, while acting as a gateway or proxy, receives an invalid response from an upstream server.
+func NewBadGatewayError(upstreamService string) HTTPError {
+	return NewHTTPError(
+		http.StatusBadGateway,
+		"Received an invalid response from an upstream server.",
+		"Bad_Gateway_Error",
+		map[string]string{"upstream_service": upstreamService},
+		"The issue is with an external dependency. Try again later or contact support.",
+	)
+}
+
+// NewServiceUnavailableError returns a 503 Service Unavailable error when the server is temporarily overloaded or down for maintenance.
+func NewServiceUnavailableError(reason string) HTTPError {
+	return NewHTTPError(
+		http.StatusServiceUnavailable,
+		"The service is currently unavailable: "+reason,
+		"Service_Unavailable_Error",
+		nil,
+		"Please try again later once the service has been restored.",
+	)
+}
+
+// ============================================================================
+// 4xx Client Errors: Auth, Routing & Limits
+// ============================================================================
+
+// NewUnauthorizedAccessError returns a 401 Unauthorized error indicating failed or missing authentication credentials.
+func NewUnauthorizedAccessError(reason string) HTTPError {
+	return NewHTTPError(
+		http.StatusUnauthorized,
+		"Unauthorized access: "+reason,
+		"Unauthorized_Error",
+		nil,
+		"Provide valid authentication credentials.",
+	)
+}
+
+// NewForbiddenError returns a 403 Forbidden error when the client is authenticated
+// but does not have the necessary permissions to access the resource or perform the action.
+func NewForbiddenError(reason string) HTTPError {
+	return NewHTTPError(
+		http.StatusForbidden,
+		"Forbidden access: "+reason,
+		"Forbidden_Error",
+		nil,
+		"Ensure your account has the correct roles or permissions for this action.",
+	)
+}
+
+// NewNotFoundError returns a 404 Not Found error when the requested resource or endpoint does not exist.
+func NewNotFoundError(resource, identifier string) HTTPError {
+	details := map[string]string{"resource": resource}
+	if identifier != "" {
+		details["identifier"] = identifier
+	}
+	return NewHTTPError(
+		http.StatusNotFound,
+		fmt.Sprintf("The requested %s was not found.", resource),
+		"Not_Found_Error",
+		details,
+		"Verify the resource identifier and URL, then try again.",
+	)
+}
+
+// NewMethodNotAllowedError returns a 405 Method Not Allowed error when the HTTP method is not supported by the endpoint.
+func NewMethodNotAllowedError(method string) HTTPError {
+	return NewHTTPError(
+		http.StatusMethodNotAllowed,
+		fmt.Sprintf("The HTTP method '%s' is not allowed for this route.", method),
+		"Method_Not_Allowed_Error",
+		map[string]string{"method": method},
+		"Check the API documentation for the correct HTTP method (e.g., GET, POST, PUT, DELETE).",
+	)
+}
+
+// NewUnsupportedMediaTypeError returns a 415 Unsupported Media Type error when the Content-Type header is missing or incorrect.
+func NewUnsupportedMediaTypeError(providedType, expectedType string) HTTPError {
+	return NewHTTPError(
+		http.StatusUnsupportedMediaType,
+		fmt.Sprintf("Unsupported media type: '%s'.", providedType),
+		"Unsupported_Media_Type_Error",
+		map[string]string{"provided": providedType, "expected": expectedType},
+		fmt.Sprintf("Ensure the 'Content-Type' header is set to '%s'.", expectedType),
+	)
+}
+
+// NewTooManyRequestsError returns a 429 Too Many Requests error when the client has exceeded their rate limit.
+func NewTooManyRequestsError(retryAfterSec int) HTTPError {
+	details := map[string]string{}
+	if retryAfterSec > 0 {
+		details["retry_after_seconds"] = fmt.Sprintf("%d", retryAfterSec)
+	}
+	return NewHTTPError(
+		http.StatusTooManyRequests,
+		"Rate limit exceeded.",
+		"Too_Many_Requests_Error",
+		details,
+		"Please slow down and retry your request after the specified time.",
+	)
+}
+
+// ============================================================================
+// 4xx Client Errors: Request Body & Validation
+// ============================================================================
 
 var noContentError = HTTPError{
 	Code:       http.StatusBadRequest,
@@ -102,17 +209,6 @@ func NewEmptyBodyError() HTTPError {
 	)
 }
 
-// NewUnauthorizedAccessError returns a 401 Unauthorized error indicating failed or missing authentication credentials.
-func NewUnauthorizedAccessError(reason string) HTTPError {
-	return NewHTTPError(
-		http.StatusUnauthorized,
-		"Unauthorized access: "+reason,
-		"Unauthorized_Error",
-		nil,
-		"Provide valid authentication credentials.",
-	)
-}
-
 // NewMalformedBodyError returns a 400 Bad Request when the body syntax is fundamentally malformed (e.g., bad JSON syntax).
 func NewMalformedBodyError(offset int64) HTTPError {
 	return NewHTTPError(
@@ -132,17 +228,6 @@ func NewUnexpectedEOFError() HTTPError {
 		"Unexpected_EOF_Error",
 		nil,
 		"Ensure the complete body is sent with the request.",
-	)
-}
-
-// NewRequestTooLargeError returns a 413 Payload Too Large error when the body exceeds the configured maximum byte limit.
-func NewRequestTooLargeError(limit int) HTTPError {
-	return NewHTTPError(
-		http.StatusRequestEntityTooLarge,
-		fmt.Sprintf("Request body exceeds the %d-byte limit.", limit),
-		"Request_Too_Large_Error",
-		map[string]string{"limit_bytes": fmt.Sprintf("%d", limit)},
-		"Reduce the request body size below the allowed limit.",
 	)
 }
 
@@ -168,46 +253,20 @@ func NewValidationError(validationErrors map[string]string) HTTPError {
 	)
 }
 
-// Parameter Errors
-
-// NewInvalidParamError returns a 400 Bad Request for missing or semantically invalid route/query arguments.
-func NewInvalidParamError(param, expected string) HTTPError {
+// NewRequestTooLargeError returns a 413 Payload Too Large error when the body exceeds the configured maximum byte limit.
+func NewRequestTooLargeError(limit int) HTTPError {
 	return NewHTTPError(
-		http.StatusBadRequest,
-		fmt.Sprintf("The parameter '%s' is invalid.", param),
-		"Invalid_Param_Error",
-		map[string]string{"parameter": param, "expected": expected},
-		"Ensure the argument is provided in the correct format or value.",
+		http.StatusRequestEntityTooLarge,
+		fmt.Sprintf("Request body exceeds the %d-byte limit.", limit),
+		"Request_Too_Large_Error",
+		map[string]string{"limit_bytes": fmt.Sprintf("%d", limit)},
+		"Reduce the request body size below the allowed limit.",
 	)
 }
 
-// NewIncorrectParamTypeError returns a 400 Bad Request when a parameter cannot be parsed into its expected primitive type.
-func NewIncorrectParamTypeError(param, value string, expectedType ParamType, extraMsg string) HTTPError {
-	msg := fmt.Sprintf(
-		"The parameter '%s' with value '%s' must be of type '%s'. %s",
-		param, value, expectedType, extraMsg,
-	)
-	return NewHTTPError(
-		http.StatusBadRequest,
-		msg,
-		"Incorrect_Param_Type_Error",
-		map[string]string{"parameter": param, "value": value, "expected": string(expectedType)},
-		"Ensure the parameter value matches the expected type.",
-	)
-}
-
-// NewMissingParamError returns a 400 Bad Request for required but missing URL query or path parameters.
-func NewMissingParamError(param string) HTTPError {
-	return NewHTTPError(
-		http.StatusBadRequest,
-		fmt.Sprintf("The query parameter '%s' is required but missing.", param),
-		"Missing_Param_Error",
-		map[string]string{"parameter": param},
-		"Make sure to include the parameter in your request query.",
-	)
-}
-
-// JSON Errors
+// ============================================================================
+// 4xx Client Errors: JSON Processing
+// ============================================================================
 
 // NewUnknownJSONFieldError returns a 400 Bad Request for unrecognized keys in the JSON payload (enforces strict decoding).
 func NewUnknownJSONFieldError(fieldName string) HTTPError {
@@ -242,7 +301,50 @@ func NewIncorrectJSONFieldTypeError(field, expectedType string) HTTPError {
 	)
 }
 
-// Conflict Errors
+// ============================================================================
+// 4xx Client Errors: Parameters
+// ============================================================================
+
+// NewMissingParamError returns a 400 Bad Request for required but missing URL query or path parameters.
+func NewMissingParamError(param string) HTTPError {
+	return NewHTTPError(
+		http.StatusBadRequest,
+		fmt.Sprintf("The query parameter '%s' is required but missing.", param),
+		"Missing_Param_Error",
+		map[string]string{"parameter": param},
+		"Make sure to include the parameter in your request query.",
+	)
+}
+
+// NewInvalidParamError returns a 400 Bad Request for missing or semantically invalid route/query arguments.
+func NewInvalidParamError(param, expected string) HTTPError {
+	return NewHTTPError(
+		http.StatusBadRequest,
+		fmt.Sprintf("The parameter '%s' is invalid.", param),
+		"Invalid_Param_Error",
+		map[string]string{"parameter": param, "expected": expected},
+		"Ensure the argument is provided in the correct format or value.",
+	)
+}
+
+// NewIncorrectParamTypeError returns a 400 Bad Request when a parameter cannot be parsed into its expected primitive type.
+func NewIncorrectParamTypeError(param, value string, expectedType ParamType, extraMsg string) HTTPError {
+	msg := fmt.Sprintf(
+		"The parameter '%s' with value '%s' must be of type '%s'. %s",
+		param, value, expectedType, extraMsg,
+	)
+	return NewHTTPError(
+		http.StatusBadRequest,
+		msg,
+		"Incorrect_Param_Type_Error",
+		map[string]string{"parameter": param, "value": value, "expected": string(expectedType)},
+		"Ensure the parameter value matches the expected type.",
+	)
+}
+
+// ============================================================================
+// 4xx Client Errors: State & Conflicts
+// ============================================================================
 
 // NewConflictError returns a 409 Conflict error for state violations (e.g., duplicate unique keys, version mismatches).
 func NewConflictError(message string, details map[string]string, resolution string) HTTPError {

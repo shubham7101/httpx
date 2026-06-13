@@ -20,7 +20,7 @@ It is designed to work perfectly alongside standard routers like [`go-chi/chi`](
 ## Installation
 
 ```bash
-go get [github.com/yourusername/httpx](https://github.com/yourusername/httpx)
+go get [github.com/shubham7101/httpx](https://github.com/shubham7101/httpx)
 ```
 
 _(Requires Go 1.22+ for standard library `PathValue` support)_
@@ -37,7 +37,7 @@ package main
 import (
 	"net/http"
 	"[github.com/go-chi/chi/v5](https://github.com/go-chi/chi/v5)"
-	"[github.com/yourusername/httpx](https://github.com/yourusername/httpx)"
+	"[github.com/shubham7101/httpx](https://github.com/shubham7101/httpx)"
 )
 
 // 1. Define your custom handler returning an error
