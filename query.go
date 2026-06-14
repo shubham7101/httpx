@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // getQueryParam is an internal helper that retrieves a raw string query parameter by key.
@@ -199,4 +201,48 @@ func (c *Ctx) GetPerPage() (int64, error) {
 // if the parameter is missing, invalid, or less than 1.
 func (c *Ctx) GetPerPageOrDefault(def int64) int64 {
 	return withDefault(func() (int64, error) { return c.GetPerPage() }, def)
+}
+
+// GetUUID retrieves a query parameter by key and strictly parses it as a UUID.
+// It returns an IncorrectParamTypeError if the parameter exists but cannot be parsed.
+func (c *Ctx) GetUUID(key string) (uuid.UUID, error) {
+	v, err := getQueryParam(c.query, key)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	u, convErr := uuid.Parse(v)
+	if convErr != nil {
+		return uuid.Nil, NewIncorrectParamTypeError(key, v, ParamTypeUUID, "expected a valid UUID")
+	}
+
+	return u, nil
+}
+
+// GetUUIDOrDefault retrieves a UUID query parameter, returning the provided default
+// if the parameter is missing or fails to parse.
+func (c *Ctx) GetUUIDOrDefault(key string, def uuid.UUID) uuid.UUID {
+	return withDefault(func() (uuid.UUID, error) { return c.GetUUID(key) }, def)
+}
+
+// GetUUIDList retrieves a query parameter, splits it using the provided delimiter,
+// and parses each element as a UUID. Useful for comma-separated ID filters (e.g., "?ids=uuid1,uuid2").
+func (c *Ctx) GetUUIDList(key, delim string) ([]uuid.UUID, error) {
+	v, err := getQueryParam(c.query, key)
+	if err != nil {
+		return nil, err
+	}
+
+	strList := strings.Split(v, delim)
+	uuidList := make([]uuid.UUID, 0, len(strList))
+
+	for _, s := range strList {
+		u, convErr := uuid.Parse(s)
+		if convErr != nil {
+			return nil, NewIncorrectParamTypeError(key, s, ParamTypeUUID, "expected a valid UUID in list")
+		}
+		uuidList = append(uuidList, u)
+	}
+
+	return uuidList, nil
 }

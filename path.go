@@ -1,6 +1,10 @@
 package httpx
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/google/uuid"
+)
 
 // getPathParam is an internal helper that retrieves a path parameter by key from the Go 1.22+ request context.
 // It returns a MissingParamError if the key does not exist.
@@ -115,4 +119,27 @@ func (c *Ctx) GetStringFromPathOrDefault(key, def string) string {
 		return def
 	}
 	return v
+}
+
+// GetUUIDFromPath retrieves a URL path parameter and strictly parses it as a UUID.
+// Returns an IncorrectParamTypeError if parsing fails.
+func (c *Ctx) GetUUIDFromPath(key string) (uuid.UUID, error) {
+	v, err := getPathParam(c, key)
+	if err != nil {
+		return uuid.Nil, err
+	}
+
+	u, convErr := uuid.Parse(v)
+	if convErr != nil {
+		// Note: You will need to define ParamTypeUUID in your constants where ParamTypeInt is defined.
+		// Alternatively, you can pass a string literal like "uuid" if you aren't strictly enforcing the type variable.
+		return uuid.Nil, NewIncorrectParamTypeError(key, v, ParamTypeUUID, "expected a valid UUID")
+	}
+
+	return u, nil
+}
+
+// GetUUIDFromPathOrDefault retrieves a URL path parameter as a UUID, falling back to the provided default on failure.
+func (c *Ctx) GetUUIDFromPathOrDefault(key string, def uuid.UUID) uuid.UUID {
+	return withDefault(func() (uuid.UUID, error) { return c.GetUUIDFromPath(key) }, def)
 }

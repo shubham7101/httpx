@@ -15,6 +15,7 @@ const (
 	ParamTypeUint32  ParamType = "UINT32"
 	ParamTypeFloat64 ParamType = "FLOAT64"
 	ParamTypeString  ParamType = "STRING"
+	ParamTypeUUID    ParamType = "UUID"
 )
 
 // Common MIME type constants used for HTTP responses and requests.
